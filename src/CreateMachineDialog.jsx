@@ -20,6 +20,7 @@ import {
     Progress,
     Radio,
     Spinner,
+    TextArea,
     TextInput,
 } from '@patternfly/react-core';
 import { HelpIcon } from '@patternfly/react-icons';
@@ -166,6 +167,11 @@ const DESKTOP_CONFIG = {
         isAvailable: (distro, version) => distro === 'fedora' && Number(version) >= 40,
         packages: ['@kde-desktop', 'labwc', 'wayvnc', 'wlr-randr', 'pipewire', 'wireplumber'],
     },
+    // Handled entirely as its own special-cased block (not the generic DNF
+    // package-list path above) since it needs a free-text install script and
+    // must work on debootstrap hosts too. Stub entry only so the generic
+    // "DESKTOP_CONFIG[desktop].foo" lookups elsewhere don't crash on undefined.
+    graphical_app: {},
 };
 
 // XKB keyboard layouts offered in the KDE VNC bootstrap dialog.
@@ -223,6 +229,50 @@ function detectFormat(url) {
     return 'tar';
 }
 
+// Finds the user logged in on seat0 with an active session — the same
+// manual `loginctl` check used while building docs/claude-desktop-in-nspawn.md.
+// "Graphical app" mode binds into this user's own Wayland socket, so the
+// container's window appears directly on their real desktop.
+async function detectHostDesktopUser() {
+    let ids;
+    try {
+        const out = await cockpit.spawn(['loginctl', 'list-sessions', '--no-legend'],
+            { superuser: 'require', err: 'ignore' });
+        ids = out.trim().split('\n').filter(Boolean).map(line => line.trim().split(/\s+/)[0]);
+    } catch (_e) {
+        return null;
+    }
+    for (const id of ids) {
+        try {
+            const props = await cockpit.spawn(
+                ['loginctl', 'show-session', id, '-p', 'Name', '-p', 'Seat', '-p', 'State'],
+                { superuser: 'require', err: 'ignore' }
+            );
+            const get = (k) => (props.match(new RegExp(`^${k}=(.*)$`, 'm')) || [])[1] || '';
+            const user = get('Name');
+            if (get('Seat') === 'seat0' && get('State') === 'active' && user && user !== 'root') {
+                const uid = (await cockpit.spawn(['id', '-u', user], { superuser: 'require', err: 'out' })).trim();
+                const home = (await cockpit.spawn(['sh', '-c', `getent passwd '${user}' | cut -d: -f6`],
+                    { superuser: 'require', err: 'out' })).trim();
+                // The socket is not reliably "wayland-0" — a previous session
+                // can still hold that name, bumping the current one to
+                // "wayland-1" or higher (confirmed live: happened on a real
+                // host after an earlier session's socket was never cleaned up).
+                let waylandSocket = null;
+                try {
+                    const sockets = await cockpit.spawn(
+                        ['sh', '-c', `ls /run/user/${uid}/wayland-* 2>/dev/null | grep -v '\\.lock$'`],
+                        { superuser: 'require', err: 'ignore' }
+                    );
+                    waylandSocket = sockets.trim().split('\n')[0]?.split('/').pop() || null;
+                } catch (_e) { /* no socket found */ }
+                if (uid && home && waylandSocket) return { user, uid, home, waylandSocket };
+            }
+        } catch (_e) { /* try next session */ }
+    }
+    return null;
+}
+
 // ----------------------------------------------------------------
 
 export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotification }) {
@@ -252,6 +302,13 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
     const [betaRelease, setBetaRelease] = useState(false);
     const [desktop, setDesktop] = useState('none');
     const [kbdLayout, setKbdLayout] = useState('se');
+    // "Graphical app" mode: binds the container into the HOST's own logged-in
+    // Wayland session (no VNC/RDP) — see docs/claude-desktop-in-nspawn.md,
+    // which this generalizes.
+    const [appName, setAppName] = useState('');
+    const [installScript, setInstallScript] = useState('');
+    const [launchCommand, setLaunchCommand] = useState('');
+    const [urlScheme, setUrlScheme] = useState('');
     const [memoryMax, setMemoryMax] = useState('');
     const [cpuQuota, setCpuQuota] = useState('');
     const [deviceBindings, setDeviceBindings] = useState([]);
@@ -352,7 +409,18 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
                 : template.repoArgs(version)
         );
 
+        let hostDesktopUser = null;
         try {
+            // "Graphical app" mode needs a real, currently-logged-in desktop
+            // session to bind into — detect it before doing any long-running
+            // work, so a missing session fails fast with a clear message.
+            if (desktop === 'graphical_app') {
+                hostDesktopUser = await detectHostDesktopUser();
+                if (!hostDesktopUser) {
+                    throw new Error(_("Could not find a user logged in on seat0 with an active session and a Wayland socket. Graphical app mode requires a real, currently-active Wayland desktop session on this host to bind into."));
+                }
+            }
+
             // Validate bridge exists before starting any long-running work
             if (network === 'bridge') {
                 const bridge = bridgeName.trim() || 'bridge0';
@@ -598,17 +666,41 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
             // and silently drops anything else (e.g. "Unknown key 'DeviceAllow' in
             // section [Exec], ignoring."). They have to go into a drop-in on the
             // systemd-nspawn@<name>.service UNIT itself instead (written below).
+            const isGraphicalApp = desktop === 'graphical_app';
+            // Shared per-container bridge dir (host side). Always needed, even
+            // without a URL scheme: a plain desktop user cannot reach across
+            // into the container's systemd --user bus directly (`systemctl
+            // --user -M user@container` needs root — confirmed live, fails with
+            // "Permission denied" over the machine transport for a normal user),
+            // so even just "start the app" has to go through a file the
+            // container's own path unit picks up from the inside.
+            const bridgeHostDir = isGraphicalApp
+                ? `${hostDesktopUser.home}/.local/share/cockpit-nspawn-bridge/${name}`
+                : null;
+
             const nspawnLines = [
                 '[Exec]',
                 'Boot=yes',
+                ...(isGraphicalApp ? [
+                    // PrivateUsers=no: without it, newer systemd's UID remapping
+                    // breaks the app's own sandbox (same finding as
+                    // docs/claude-desktop-in-nspawn.md's "isolated means").
+                    'PrivateUsers=no',
+                    'Environment=WAYLAND_DISPLAY=/mnt/wayland-0',
+                ] : []),
                 '',
                 '[Network]',
                 network === 'bridge' ? `Bridge=${bridgeName.trim()}` : 'Bridge=br-nspawn',
                 '',
             ];
-            if (deviceBindings.length > 0) {
+            const fileBinds = [...deviceBindings];
+            if (isGraphicalApp) {
+                fileBinds.push(`/run/user/${hostDesktopUser.uid}/${hostDesktopUser.waylandSocket}:/mnt/wayland-0`);
+                if (bridgeHostDir) fileBinds.push(`${bridgeHostDir}:/mnt/bridge`);
+            }
+            if (fileBinds.length > 0) {
                 nspawnLines.push('[Files]');
-                deviceBindings.forEach(d => nspawnLines.push(`Bind=${d}`));
+                fileBinds.forEach(d => nspawnLines.push(`Bind=${d}`));
                 nspawnLines.push('');
             }
             const nspawnContent = nspawnLines.join('\n');
@@ -616,6 +708,15 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
             await cockpit.file(`/etc/systemd/nspawn/${name}.nspawn`, { superuser: 'require' })
                 .replace(nspawnContent);
             append(`Konfiguration: /etc/systemd/nspawn/${name}.nspawn\n`);
+
+            if (bridgeHostDir) {
+                await cockpit.spawn(['mkdir', '-p', `${bridgeHostDir}/in`, `${bridgeHostDir}/out`],
+                    { superuser: 'require', err: 'out' });
+                await cockpit.spawn(['chown', '-R', `${hostDesktopUser.user}:`, bridgeHostDir],
+                    { superuser: 'require', err: 'out' });
+                await cockpit.spawn(['chmod', '700', `${bridgeHostDir}/in`, `${bridgeHostDir}/out`],
+                    { superuser: 'require', err: 'out' });
+            }
 
             // MemoryMax=, CPUQuota=, and DeviceAllow= (for device bindings) are
             // systemd unit properties — write them as a drop-in on the actual
@@ -735,7 +836,7 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
             // Step 8: install desktop environment inside the running container (DNF distros only).
             // Done post-boot so that DNF scriptlets (icon caches, dbus, glib-schemas
             // etc.) run correctly inside the container rather than in the installroot.
-            if (!isDebootstrap && desktop !== 'none' && autoStart) {
+            if (!isDebootstrap && desktop !== 'none' && desktop !== 'graphical_app' && autoStart) {
                 const deCfg = DESKTOP_CONFIG[desktop];
                 append(`\n=== Installerar skrivbordsmiljö (${desktop.toUpperCase()}) ===\n`);
                 append('(Kan ta 5–15 minuter — hämtar paket från internet)\n\n');
@@ -1191,6 +1292,312 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
 
                     append(`\nSkrivbordsmiljö installerad. RDP-server kör på port 3389.\n`);
                 }
+            } else if (desktop === 'graphical_app' && autoStart) {
+                // ---- Graphical app: binds into the host's own Wayland session ----
+                // Generalizes docs/claude-desktop-in-nspawn.md. No VNC/RDP — the
+                // app's window is drawn directly on hostDesktopUser's real screen.
+                const hu = hostDesktopUser;
+                append(`\n=== Installerar grafisk app (${appName.trim() || name}) ===\n`);
+
+                append('Väntar på att containerns systemd ska vara klart...\n');
+                let systemdReady = false;
+                for (let i = 0; i < 60; i++) {
+                    try {
+                        const st = await cockpit.spawn(
+                            ['systemctl', `--machine=${name}`, 'is-system-running'],
+                            { superuser: 'require', err: 'out' }
+                        );
+                        if (st.trim() === 'running' || st.trim() === 'degraded') { systemdReady = true; break; }
+                    } catch (waitErr) { /* not ready yet */ }
+                    await new Promise(r => setTimeout(r, 1000));
+                }
+                if (!systemdReady) append('Varning: systemd verkar inte klart — fortsätter ändå.\n');
+
+                const containerHome = `/var/lib/machines/${name}/home/${hu.user}`;
+
+                // User matching the host user's UID, so the bind-mounted Wayland
+                // socket (owned by that UID on the host) is actually readable.
+                append(`Skapar användare ${hu.user} (uid ${hu.uid})...\n`);
+                try {
+                    await cockpit.spawn(
+                        ['systemd-run', `--machine=${name}`, '--wait', '--pipe', '--',
+                         '/usr/sbin/useradd', '-m', '-u', hu.uid, '-s', '/bin/bash', hu.user],
+                        { superuser: 'require', err: 'out' }
+                    ).stream(append);
+                } catch (userErr) {
+                    append(`Varning: useradd (${userErr.message}) — användaren kanske redan finns.\n`);
+                }
+
+                // Install script — written to a file and executed rather than
+                // passed as a one-liner, so the user's own quoting/newlines
+                // survive untouched.
+                if (installScript.trim()) {
+                    append('\n=== Kör installationskommandon ===\n');
+                    const installPath = `/var/lib/machines/${name}/root/.cockpit-nspawn-app-install.sh`;
+                    await cockpit.file(installPath, { superuser: 'require' })
+                        .replace('#!/bin/bash\nset -e\n' + installScript + '\n');
+                    await cockpit.spawn(['chmod', '+x', installPath], { superuser: 'require', err: 'out' });
+                    await cockpit.spawn(
+                        ['systemd-run', `--machine=${name}`, '--wait', '--pipe', '--',
+                         '/bin/bash', '/root/.cockpit-nspawn-app-install.sh'],
+                        { superuser: 'require', err: 'out' }
+                    ).stream(append);
+                    await cockpit.spawn(['rm', '-f', installPath], { superuser: 'require' }).catch(() => {});
+                }
+
+                // The app runs as a systemd --user service (not enabled at boot —
+                // started on demand by the host launcher, same as the proven
+                // manual recipe) so it survives the launcher process exiting and
+                // keeps running in the background after the window is closed.
+                append('\n=== Konfigurerar apptjänst ===\n');
+                await cockpit.spawn(
+                    ['mkdir', '-p', `${containerHome}/.config/systemd/user`],
+                    { superuser: 'require', err: 'out' }
+                );
+                const appServiceContent = [
+                    '[Unit]',
+                    `Description=${appName.trim() || name}`,
+                    '',
+                    '[Service]',
+                    'Environment=WAYLAND_DISPLAY=/mnt/wayland-0',
+                    // Toolkit Wayland-backend hints — without these, some GTK
+                    // apps silently render nothing (no error at all) instead of
+                    // picking Wayland up from WAYLAND_DISPLAY alone (confirmed
+                    // live: a plain GTK app started fine as a process but drew
+                    // no window until GDK_BACKEND=wayland was forced). Harmless
+                    // no-ops for apps that don't use the given toolkit.
+                    'Environment=GDK_BACKEND=wayland',
+                    'Environment=QT_QPA_PLATFORM=wayland',
+                    'Environment=ELECTRON_OZONE_PLATFORM_HINT=wayland',
+                    `ExecStart=${launchCommand.trim()}`,
+                    '',
+                ].join('\n');
+                await cockpit.file(`${containerHome}/.config/systemd/user/app.service`, { superuser: 'require' })
+                    .replace(appServiceContent);
+
+                await cockpit.spawn(
+                    ['systemd-run', `--machine=${name}`, '--wait', '--pipe', '--',
+                     'loginctl', 'enable-linger', hu.user],
+                    { superuser: 'require', err: 'out' }
+                ).stream(append);
+
+                // In-bridge watcher: ALWAYS set up, not just when a URL scheme
+                // is configured. A plain desktop user cannot reach across into
+                // the container's systemd --user bus directly — confirmed live:
+                // `systemctl --user -M user@container start …` fails with
+                // "Permission denied" on the machine transport for a non-root
+                // caller. So even just "start the app from the menu" has to go
+                // through a file the container's own path unit picks up from
+                // the inside (where it's already uid-local, no transport needed).
+                if (bridgeHostDir) {
+                    const scheme = urlScheme.trim();
+                    append(`\n=== Konfigurerar startbrygga${scheme ? ` (inkl. ${scheme}://)` : ''} ===\n`);
+
+                    if (scheme) {
+                        // Only needed for the URL-scheme case: hands http(s) URLs
+                        // (e.g. an OAuth sign-in page) out to the host's browser.
+                        const xdgOpenShim = [
+                            '#!/bin/bash',
+                            `# Hand http(s) URLs to the host browser via the shared bridge dir.`,
+                            'if [[ "$1" =~ ^https?://[^[:space:]]+$ && -d /mnt/bridge/out ]]; then',
+                            '    tmp=$(mktemp /mnt/bridge/out/.tmp.XXXXXX)',
+                            '    printf \'%s\\n\' "$1" > "$tmp"',
+                            '    mv "$tmp" "/mnt/bridge/out/$(date +%s%N).url"',
+                            '    exit 0',
+                            'fi',
+                            'exec /usr/bin/xdg-open "$@"',
+                            '',
+                        ].join('\n');
+                        await cockpit.file(`/var/lib/machines/${name}/usr/local/bin/xdg-open`, { superuser: 'require' })
+                            .replace(xdgOpenShim);
+                        await cockpit.spawn(
+                            ['chmod', '+x', `/var/lib/machines/${name}/usr/local/bin/xdg-open`],
+                            { superuser: 'require', err: 'out' }
+                        );
+                    }
+
+                    const bridgeIn = [
+                        '#!/bin/bash',
+                        '# Delivers "launch" (start/show the app) and, if configured,',
+                        '# <scheme>:// URLs from the host, to the app.',
+                        'shopt -s nullglob',
+                        'ensure_app() {',
+                        '    systemctl --user is-active --quiet app.service && return 0',
+                        '    systemctl --user start app.service',
+                        '    sleep 5',
+                        '    return 1',
+                        '}',
+                        'for f in /mnt/bridge/in/*.url; do',
+                        '    line=$(head -n1 "$f")',
+                        '    rm -f "$f"',
+                        '    if [[ "$line" == "launch" ]]; then',
+                        '        # ensure_app returns 0 if the app was already running: the',
+                        '        # service alone will not re-show a closed window, so ask the',
+                        '        # app to show itself (most single-instance apps focus their',
+                        '        # existing window when invoked again with no arguments).',
+                        '        if ensure_app; then',
+                        `            ${launchCommand.trim()}`,
+                        '        fi',
+                        ...(scheme ? [
+                            `    elif [[ "$line" =~ ^${scheme}://[^[:space:]]+$ ]]; then`,
+                            '        ensure_app',
+                            `        ${launchCommand.trim()} "$line"`,
+                        ] : []),
+                        '    fi',
+                        'done',
+                        '',
+                    ].join('\n');
+                    await cockpit.file(`/var/lib/machines/${name}/usr/local/bin/cockpit-nspawn-bridge-in`, { superuser: 'require' })
+                        .replace(bridgeIn);
+                    await cockpit.spawn(
+                        ['chmod', '+x', `/var/lib/machines/${name}/usr/local/bin/cockpit-nspawn-bridge-in`],
+                        { superuser: 'require', err: 'out' }
+                    );
+
+                    await cockpit.file(`${containerHome}/.config/systemd/user/bridge-in.path`, { superuser: 'require' })
+                        .replace('[Unit]\nDescription=Watch for URLs from the host\n\n[Path]\nDirectoryNotEmpty=/mnt/bridge/in\nUnit=bridge-in.service\n\n[Install]\nWantedBy=default.target\n');
+                    await cockpit.file(`${containerHome}/.config/systemd/user/bridge-in.service`, { superuser: 'require' })
+                        .replace('[Unit]\nDescription=Forward URL to the app\n\n[Service]\nType=oneshot\nEnvironment=WAYLAND_DISPLAY=/mnt/wayland-0\nExecStart=/usr/local/bin/cockpit-nspawn-bridge-in\n');
+                    await cockpit.spawn(
+                        ['mkdir', '-p', `${containerHome}/.config/systemd/user/default.target.wants`],
+                        { superuser: 'require', err: 'out' }
+                    );
+                    await cockpit.spawn(
+                        ['ln', '-sf', '../bridge-in.path', `${containerHome}/.config/systemd/user/default.target.wants/bridge-in.path`],
+                        { superuser: 'require', err: 'out' }
+                    );
+                }
+
+                await cockpit.spawn(
+                    ['chown', '-R', `${hu.uid}:${hu.uid}`, containerHome],
+                    { superuser: 'require', err: 'out' }
+                );
+
+                // ---- Host side: menu entry + launcher (and scheme handler) ----
+                append('\n=== Installerar menypost och startskript på värden ===\n');
+                const hostRun = (cmd) => cockpit.spawn(
+                    ['runuser', '-u', hu.user, '--', 'env',
+                     `XDG_RUNTIME_DIR=/run/user/${hu.uid}`,
+                     `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${hu.uid}/bus`,
+                     ...cmd],
+                    { superuser: 'require', err: 'out' }
+                );
+                const hostFile = async (path, content, mode) => {
+                    await cockpit.file(path, { superuser: 'require' }).replace(content);
+                    await cockpit.spawn(['chown', `${hu.uid}:${hu.uid}`, path], { superuser: 'require', err: 'out' });
+                    if (mode) await cockpit.spawn(['chmod', mode, path], { superuser: 'require', err: 'out' });
+                };
+
+                await cockpit.spawn(
+                    ['mkdir', '-p', `${hu.home}/.local/bin`, `${hu.home}/.local/share/applications`],
+                    { superuser: 'require', err: 'out' }
+                );
+
+                const launcherPath = `${hu.home}/.local/bin/cockpit-nspawn-launch-${name}`;
+                const launcherContent = [
+                    '#!/bin/bash',
+                    `# Starts the "${name}" container if needed, then asks it to start/show the app.`,
+                    `if ! machinectl show ${name} -p State --value 2>/dev/null | grep -q running; then`,
+                    `    machinectl start ${name} || { notify-send "${appName.trim() || name}" "Could not start the ${name} container" 2>/dev/null; exit 1; }`,
+                    `    notify-send -i computer "${appName.trim() || name}" "Starting — this can take up to 30 seconds." 2>/dev/null`,
+                    'fi',
+                    // Always via the bridge, even without a URL scheme: a plain
+                    // desktop user cannot reach into the container's systemd
+                    // --user bus directly (confirmed live — "Permission denied"
+                    // on the machine transport for a non-root caller).
+                    `dir="${bridgeHostDir}/in"`,
+                    'umask 077',
+                    'tmp=$(mktemp "$dir/.tmp.XXXXXX")',
+                    'echo launch > "$tmp"',
+                    'mv "$tmp" "$dir/$(date +%s%N).url"',
+                    '',
+                ].join('\n');
+                await hostFile(launcherPath, launcherContent, '755');
+
+                const desktopEntryContent = [
+                    '[Desktop Entry]',
+                    'Type=Application',
+                    `Name=${appName.trim() || name}`,
+                    `Comment=Runs in the "${name}" systemd-nspawn container`,
+                    `Exec=${launcherPath}`,
+                    'Terminal=false',
+                    'StartupNotify=true',
+                    '',
+                ].join('\n');
+                await hostFile(`${hu.home}/.local/share/applications/cockpit-nspawn-${name}.desktop`, desktopEntryContent);
+
+                if (urlScheme.trim()) {
+                    const scheme = urlScheme.trim();
+
+                    // host → container: a tiny handler registered for scheme://
+                    // that just drops the URL into the shared bridge dir.
+                    const schemeForwardPath = `${hu.home}/.local/bin/cockpit-nspawn-scheme-forward-${name}`;
+                    const schemeForwardContent = [
+                        '#!/bin/bash',
+                        `url="$1"`,
+                        `[[ "$url" =~ ^${scheme}://[^[:space:]]+$ ]] || exit 1`,
+                        `dir="${bridgeHostDir}/in"`,
+                        'umask 077',
+                        'tmp=$(mktemp "$dir/.tmp.XXXXXX")',
+                        'printf \'%s\\n\' "$url" > "$tmp"',
+                        'mv "$tmp" "$dir/$(date +%s%N).url"',
+                        '',
+                    ].join('\n');
+                    await hostFile(schemeForwardPath, schemeForwardContent, '755');
+
+                    const schemeDesktopContent = [
+                        '[Desktop Entry]',
+                        'Type=Application',
+                        `Name=${appName.trim() || name} (container URL forwarder)`,
+                        `Exec=${schemeForwardPath} %u`,
+                        'NoDisplay=true',
+                        `MimeType=x-scheme-handler/${scheme};`,
+                        '',
+                    ].join('\n');
+                    const schemeDesktopFile = `cockpit-nspawn-${name}-scheme.desktop`;
+                    await hostFile(`${hu.home}/.local/share/applications/${schemeDesktopFile}`, schemeDesktopContent);
+
+                    // container → host: a path unit that opens http(s) URLs the
+                    // container's xdg-open shim drops into the shared bridge dir.
+                    const bridgeOpenPath = `${hu.home}/.local/bin/cockpit-nspawn-bridge-open-${name}`;
+                    const bridgeOpenContent = [
+                        '#!/bin/bash',
+                        'shopt -s nullglob',
+                        `for f in ${bridgeHostDir}/out/*.url; do`,
+                        '    url=$(head -n1 "$f")',
+                        '    rm -f "$f"',
+                        '    [[ "$url" =~ ^https?://[^[:space:]]+$ ]] && xdg-open "$url"',
+                        'done',
+                        '',
+                    ].join('\n');
+                    await hostFile(bridgeOpenPath, bridgeOpenContent, '755');
+                    await hostFile(`${hu.home}/.config/systemd/user/cockpit-nspawn-bridge-open-${name}.path`,
+                        `[Unit]\nDescription=Watch for URLs from the ${name} container\n\n[Path]\nDirectoryNotEmpty=${bridgeHostDir}/out\nUnit=cockpit-nspawn-bridge-open-${name}.service\n\n[Install]\nWantedBy=default.target\n`);
+                    await hostFile(`${hu.home}/.config/systemd/user/cockpit-nspawn-bridge-open-${name}.service`,
+                        `[Unit]\nDescription=Open URL from the ${name} container\n\n[Service]\nType=oneshot\nExecStart=${bridgeOpenPath}\n`);
+
+                    // Check for an existing claude://-style handler before
+                    // overwriting it — same gotcha found on besten while testing
+                    // the manual recipe (a stale third-party package had already
+                    // claimed the scheme).
+                    let existingHandler = '';
+                    try {
+                        existingHandler = (await hostRun(['xdg-mime', 'query', 'default', `x-scheme-handler/${scheme}`])).trim();
+                    } catch (_e) { /* none registered */ }
+                    if (existingHandler && existingHandler !== schemeDesktopFile) {
+                        append(`Varning: x-scheme-handler/${scheme} pekar redan på ${existingHandler} — skriver inte över det. Registrera manuellt om du vill byta: xdg-mime default ${schemeDesktopFile} x-scheme-handler/${scheme}\n`);
+                    } else {
+                        await hostRun(['xdg-mime', 'default', schemeDesktopFile, `x-scheme-handler/${scheme}`]);
+                        append(`claude://-liknande länkar (${scheme}://) skickas nu till denna container.\n`);
+                    }
+
+                    await hostRun(['systemctl', '--user', 'daemon-reload']);
+                    await hostRun(['systemctl', '--user', 'enable', '--now', `cockpit-nspawn-bridge-open-${name}.path`]);
+                }
+
+                await hostRun(['update-desktop-database', `${hu.home}/.local/share/applications`]).catch(() => {});
+
+                append(`\nKlart. Starta appen från menyn: "${appName.trim() || name}".\n`);
             }
 
             append(`\n=== Klar! Container ${name} skapad ===\n`);
@@ -1443,6 +1850,13 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
                                     onChange={() => setDesktop('kde_vnc')}
                                     isDisabled={running || distro === 'debian' || DESKTOP_CONFIG.kde_vnc.isAvailable?.(distro, version) === false}
                                 />
+                                <Radio
+                                    id="de-graphical-app" name="boot-desktop"
+                                    label={_("Graphical app (Wayland passthrough)")}
+                                    isChecked={desktop === 'graphical_app'}
+                                    onChange={() => setDesktop('graphical_app')}
+                                    isDisabled={running}
+                                />
                             </FormGroup>
 
                             {desktop !== 'none' && DESKTOP_CONFIG[desktop].almalinuxWarning && distro === 'almalinux' && (
@@ -1484,12 +1898,60 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
                                 </Alert>
                             )}
 
-                            {desktop !== 'none' && (
+                            {desktop !== 'none' && desktop !== 'graphical_app' && (
                                 <Alert isInline variant="info"
                                     title={_("Desktop environment installed after bootstrap")}
                                 >
                                     {_("The desktop environment is installed inside the running container after bootstrap. The container will be started automatically.")}
                                 </Alert>
+                            )}
+
+                            {desktop === 'graphical_app' && (
+                                <>
+                                    <Alert isInline variant="info"
+                                        title={_("Graphical app: no VNC/RDP needed")}
+                                    >
+                                        {_("The app's window is drawn directly on this host's own logged-in desktop session (Wayland) — not streamed over VNC/RDP. GPU acceleration or hardware virtualization (KVM), if the app needs them, are set up below under \"Device bindings\" (e.g. /dev/dri, /dev/kvm, /dev/vhost-vsock). Requires a real, currently-active desktop session on this host.")}
+                                    </Alert>
+                                    <FormGroup label={_("App name")} fieldId="app-name">
+                                        <TextInput id="app-name" value={appName}
+                                            onChange={(_e, v) => setAppName(v)}
+                                            placeholder="Claude Desktop"
+                                            isDisabled={running} />
+                                    </FormGroup>
+                                    <FormGroup
+                                        label={_("Install commands")} fieldId="app-install"
+                                        labelHelp={
+                                            <Popover bodyContent={_("Shell commands run as root inside the container, once, right after it first boots — whatever installs the app (e.g. adding an apt/dnf repository and installing a package). Leave empty if the base image already has the app.")}>
+                                                <Button variant="plain" aria-label={_("Help")} icon={<HelpIcon />} />
+                                            </Popover>
+                                        }
+                                    >
+                                        <TextArea id="app-install" value={installScript}
+                                            onChange={(_e, v) => setInstallScript(v)}
+                                            placeholder={"apt-get update\napt-get install -y my-app"}
+                                            rows={5} isDisabled={running} />
+                                    </FormGroup>
+                                    <FormGroup label={_("Launch command")} fieldId="app-launch">
+                                        <TextInput id="app-launch" value={launchCommand}
+                                            onChange={(_e, v) => setLaunchCommand(v)}
+                                            placeholder="my-app --ozone-platform=wayland"
+                                            isDisabled={running} />
+                                    </FormGroup>
+                                    <FormGroup
+                                        label={_("URL scheme (optional)")} fieldId="app-scheme"
+                                        labelHelp={
+                                            <Popover bodyContent={_("Only needed if the app has its own sign-in callback or deep-link URLs (e.g. myapp://...). Sets up a two-way bridge so the container can open links in this host's browser, and so the host can hand matching URLs back to the app. Leave empty to skip.")}>
+                                                <Button variant="plain" aria-label={_("Help")} icon={<HelpIcon />} />
+                                            </Popover>
+                                        }
+                                    >
+                                        <TextInput id="app-scheme" value={urlScheme}
+                                            onChange={(_e, v) => setUrlScheme(v)}
+                                            placeholder={_("e.g. \"myapp\" — leave empty to skip")}
+                                            isDisabled={running} />
+                                    </FormGroup>
+                                </>
                             )}
 
                             <FormGroup

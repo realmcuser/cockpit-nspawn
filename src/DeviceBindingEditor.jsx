@@ -38,21 +38,31 @@ async function fetchCategory(cat) {
     return found.sort();
 }
 
-export function DeviceBindingEditor({ bindings, onChange, isDisabled }) {
+export function DeviceBindingEditor({ bindings, onChange, isDisabled, suggestedCategory }) {
     const [categories, setCategories] = useState([]);
     const [selected, setSelected]     = useState('');
     const [freeText, setFreeText]     = useState('');
 
     useEffect(() => {
         Promise.all(CATEGORIES.map(async cat => ({
+            key: cat.key,
             label: cat.label,
             devices: await fetchCategory(cat),
         }))).then(cats => {
             const nonempty = cats.filter(c => c.devices.length > 0);
             setCategories(nonempty);
-            if (nonempty.length > 0) setSelected(nonempty[0].devices[0]);
+            if (nonempty.length > 0) {
+                // Default the picker to the category the caller says is most
+                // relevant here (e.g. GPU/DRI for "Graphical app" mode),
+                // rather than always falling back to whichever category
+                // happens to come first in CATEGORIES (serial ports on most
+                // hosts — not what a user picking Wayland passthrough wants
+                // to see preselected).
+                const preferred = suggestedCategory && nonempty.find(c => c.key === suggestedCategory);
+                setSelected((preferred || nonempty[0]).devices[0]);
+            }
         });
-    }, []);
+    }, [suggestedCategory]);
 
     const add = (path) => {
         const p = path.trim();

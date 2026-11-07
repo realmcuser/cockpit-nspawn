@@ -309,6 +309,8 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
     const [installScript, setInstallScript] = useState('');
     const [launchCommand, setLaunchCommand] = useState('');
     const [urlScheme, setUrlScheme] = useState('');
+    // null = not checked yet, [] = checked and none found, otherwise found paths.
+    const [gpuDevices, setGpuDevices] = useState(null);
     const [memoryMax, setMemoryMax] = useState('');
     const [cpuQuota, setCpuQuota] = useState('');
     const [deviceBindings, setDeviceBindings] = useState([]);
@@ -326,6 +328,21 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
         if (outputRef.current)
             outputRef.current.scrollTop = outputRef.current.scrollHeight;
     }, [output]);
+
+    // Detect whether this host even has a GPU device, so "Graphical app"
+    // mode can say so up front instead of the user finding out the hard way
+    // after creating a container with nothing to bind.
+    useEffect(() => {
+        if (desktop !== 'graphical_app') return;
+        let cancelled = false;
+        cockpit.spawn(
+            ['sh', '-c', "find /dev/dri -maxdepth 1 \\( -name 'card*' -o -name 'renderD*' \\) 2>/dev/null"],
+            { superuser: 'try', err: 'ignore' }
+        ).then(out => {
+            if (!cancelled) setGpuDevices(out.trim() ? out.trim().split('\n') : []);
+        }).catch(() => { if (!cancelled) setGpuDevices([]); });
+        return () => { cancelled = true; };
+    }, [desktop]);
 
     const append = (text) => setOutput(prev => prev + text);
 
@@ -2061,7 +2078,16 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
                                 bindings={deviceBindings}
                                 onChange={setDeviceBindings}
                                 isDisabled={running}
+                                suggestedCategory={desktop === 'graphical_app' ? 'dri' : undefined}
                             />
+
+                            {desktop === 'graphical_app' && gpuDevices !== null && gpuDevices.length === 0 && (
+                                <Alert isInline variant="warning"
+                                    title={_("No GPU device found on this host")}
+                                >
+                                    {_("The app will still run — rendering falls back to software (CPU) instead of hardware acceleration, which can be noticeably slower for graphics-heavy apps. Verified working this way elsewhere; just not accelerated.")}
+                                </Alert>
+                            )}
 
                             <Checkbox
                                 id="auto-enable"

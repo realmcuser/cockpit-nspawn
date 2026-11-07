@@ -459,7 +459,12 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
                 append('(Hämtar paket från internet — tar vanligen 3–8 minuter)\n\n');
                 await cockpit.spawn(
                     ['debootstrap',
-                     '--include=openssh-server,sudo,less,curl,ca-certificates,dbus,systemd-resolved',
+                     // libpam-systemd provides pam_systemd.so — without it, systemd
+                     // --user sessions fail outright ("$XDG_RUNTIME_DIR is not set",
+                     // confirmed live) because PAM never sets up the session. Any
+                     // lingering user service (including "Graphical app" mode's
+                     // app.service) silently never starts without this.
+                     '--include=openssh-server,sudo,less,curl,ca-certificates,dbus,systemd-resolved,libpam-systemd',
                      version,
                      machineRoot,
                      template.mirror],
@@ -1326,6 +1331,36 @@ export function CreateMachineDialog({ images, onClose, onRefresh, onAddNotificat
                     ).stream(append);
                 } catch (userErr) {
                     append(`Varning: useradd (${userErr.message}) — användaren kanske redan finns.\n`);
+                }
+
+                // "systemd ready" above is not the same as "network ready" —
+                // systemd-networkd's DHCP lease and systemd-resolved's resolv.conf
+                // can still be a few seconds behind is-system-running reporting
+                // "running" (confirmed live: install commands failed with
+                // "Temporary failure resolving 'deb.debian.org'" despite the
+                // systemd-ready wait above already having passed). Wait for a
+                // real DNS resolution to succeed before trusting the network.
+                if (installScript.trim()) {
+                    const probeHost = {
+                        debian: 'deb.debian.org',
+                        fedora: 'dl.fedoraproject.org',
+                        almalinux: 'repo.almalinux.org',
+                    }[distro] || 'deb.debian.org';
+                    append(`Väntar på nätverk/DNS (${probeHost})...\n`);
+                    let netReady = false;
+                    for (let i = 0; i < 30; i++) {
+                        try {
+                            await cockpit.spawn(
+                                ['systemd-run', `--machine=${name}`, '--wait', '--pipe', '--',
+                                 'getent', 'hosts', probeHost],
+                                { superuser: 'require', err: 'ignore' }
+                            );
+                            netReady = true;
+                            break;
+                        } catch (netErr) { /* not ready yet */ }
+                        await new Promise(r => setTimeout(r, 2000));
+                    }
+                    if (!netReady) append('Varning: nätverk/DNS verkar inte klart efter 60s — fortsätter ändå.\n');
                 }
 
                 // Install script — written to a file and executed rather than

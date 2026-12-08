@@ -208,8 +208,11 @@ const KEYBOARD_LAYOUTS = [
 // Sends 512 KB chunks. Works on all Cockpit versions.
 async function streamUpload(file, serverPath, onProgress) {
     const CHUNK = 512 * 1024;
+    // umask 077 so the uploaded archive (a full container filesystem —
+    // secrets, customer data) isn't briefly world-readable in /var/tmp
+    // before it's imported and cleaned up.
     const proc = cockpit.spawn(
-        ['bash', '-c', 'cat > "$1"', '_', serverPath],
+        ['bash', '-c', 'umask 077; cat > "$1"', '_', serverPath],
         { superuser: 'require', binary: true, err: 'message' }
     );
     let offset = 0;

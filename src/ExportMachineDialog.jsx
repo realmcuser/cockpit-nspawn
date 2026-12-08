@@ -143,9 +143,12 @@ export function ExportMachineDialog({ machineName, onClose }) {
                 setWrittenBytes(parseInt(out.trim(), 10) || 0);
             } catch (_) { /* ignore */ }
 
-            // Make the file world-readable so the HTTP channel download can
-            // stream it without superuser=require (which buffers via bridge and OOMs).
-            await cockpit.spawn(['chmod', '644', tmpPath], { superuser: 'require' }).catch(() => {});
+            // machinectl export-tar creates the file world-readable (644) by
+            // default. The download always reads it as root via cockpit.spawn
+            // (never through the HTTP channel, which did need 644 in an older
+            // version of this code), so restrict it to root-only — the archive
+            // is a full container filesystem dump (secrets, customer data).
+            await cockpit.spawn(['chmod', '600', tmpPath], { superuser: 'require' }).catch(() => {});
 
             setPhase('ready');
         } catch (ex) {

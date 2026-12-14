@@ -42,10 +42,53 @@ fi
 
 SCAN_DIRS="/usr/bin /usr/sbin /usr/lib /usr/lib64 /usr/libexec /bin /sbin"
 
+# See pre-snapshot.sh for the detailed rationale - identical mechanism,
+# duplicated here rather than shared since these scripts have no common
+# sourced library today and dispatch.sh only ever execs one fixed,
+# whitelisted script name per command. Not every container has a systemd
+# of its own to connect to (e.g. an old CentOS 7 container with no
+# systemd inside) - this falls back to nsenter in that case.
+#
+# Unlike pre-snapshot.sh/snapshot-db.sh, this script's stdout is data the
+# vault actually parses (one "<path> <capability>" line per result), not
+# just a status message - so stdout and stderr are kept apart here rather
+# than merged with 2>&1. Merging them would risk getcap's own stderr
+# notes about missing scan dirs (a normal, expected case - see below)
+# ending up mixed into the capability list itself.
+HOOK_TIMEOUT_SEC="${HOOK_TIMEOUT_SEC:-600}"
+run_in_container() {
+    local cmd="$1" out rc pid errfile
+    errfile=$(mktemp)
+    if out=$(systemd-run --machine="$name" --pipe --wait --quiet -- bash -c "$cmd" 2>"$errfile"); then
+        rm -f "$errfile"
+        printf '%s' "$out"
+        return 0
+    else
+        rc=$?
+    fi
+    if [[ "$(cat "$errfile")" != *"Failed to connect to"*"bus"* ]]; then
+        rm -f "$errfile"
+        printf '%s' "$out"
+        return "$rc"
+    fi
+    rm -f "$errfile"
+
+    pid=$(machinectl show "$name" -p Leader --value 2>/dev/null) || true
+    if [[ -z "$pid" ]]; then
+        return 1
+    fi
+    if out=$(timeout "$HOOK_TIMEOUT_SEC" nsenter -t "$pid" -a -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root bash -c "$cmd" 2>/dev/null); then
+        printf '%s' "$out"
+        return 0
+    else
+        rc=$?
+    fi
+    printf '%s' "$out"
+    return "$rc"
+}
+
 # getcap just skips (with a stderr note) any dir that doesn't exist on this
 # particular container's image - no need to pre-filter the list ourselves.
-# --pipe connects stdout so the capability list actually reaches here.
-systemd-run --machine="$name" --pipe --wait --quiet -- \
-    getcap -r $SCAN_DIRS 2>/dev/null
+run_in_container "getcap -r $SCAN_DIRS"
 
 echo "list-capabilities.sh: scan complete for '$name'" >&2

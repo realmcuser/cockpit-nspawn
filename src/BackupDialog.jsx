@@ -1063,14 +1063,17 @@ export function BackupDialog({ machineName, onClose, onAddNotification }) {
                                     id="pre-snapshot-command"
                                     value={preSnapshotCommand}
                                     onChange={(_e, v) => setPreSnapshotCommand(v)}
-                                    placeholder={_("e.g. ipa-backup or pg_dump -U postgres mydb > /var/tmp/mydb.sql")}
+                                    placeholder={_("e.g. ipa-backup or pg_dumpall -U postgres > /var/tmp/cockpit-nspawn-db.sql")}
                                     rows={2}
                                     resizeOrientation="vertical"
                                     style={{ marginTop: '0.5rem' }}
                                 />
                                 <HelperText>
                                     <HelperTextItem>
-                                        {_("For services with their own backup tooling that mysqldump above doesn't cover (FreeIPA's ipa-backup, pg_dump, etc). Written to /etc/cockpit-nspawn/pull/<name>.hook (mode 600) and run inside the container via systemd-run just before the vault's pull.")}
+                                        {_("For services with their own backup tooling that mysqldump above doesn't cover (FreeIPA's ipa-backup, pg_dumpall, etc). Written to /etc/cockpit-nspawn/pull/<name>.hook (mode 600) and run inside the container just before the vault's pull.")}
+                                    </HelperTextItem>
+                                    <HelperTextItem variant="warning">
+                                        {_("If your hook writes its output under /var/tmp (as the dump example above does), the file must be named exactly /var/tmp/cockpit-nspawn-db.sql — that's the only path there the pull preserves. Anything else under /var/tmp is silently excluded and never reaches the vault. Writing elsewhere (e.g. FreeIPA's own backup directory) has no such restriction.")}
                                     </HelperTextItem>
                                 </HelperText>
                             </>

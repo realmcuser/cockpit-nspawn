@@ -1,0 +1,103 @@
+name: pull-backup source-host sync check
+
+# src/pull-backup/*.sh here are a vendored copy of nspawn-vault's
+# source-host/* scripts (a separate repo - they run on the backed-up host,
+# not the vault, so they ship in this project's RPM instead). They've
+# drifted out of sync with each other three times now, each time silently,
+# each time only noticed when a real backup started failing. This workflow
+# diffs the two copies and fails loudly instead of waiting for that to
+# happen again - see PULL-BACKUP-SCRIPT-SYNC.md and
+# PULL-BACKUP-NSENTER-FALLBACK.md for the history.
+#
+# Runs on every push/PR that touches the vendored files (catches drift
+# introduced here) AND on a daily schedule (catches drift introduced on
+# nspawn-vault's side, which wouldn't otherwise trigger any check in this
+# repo at all).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/pull-backup/**'
+      - '.github/workflows/pull-backup-sync-check.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/pull-backup/**'
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out cockpit-nspawn
+        uses: actions/checkout@v4
+
+      - name: Check out nspawn-vault
+        uses: actions/checkout@v4
+        with:
+          repository: realmcuser/nspawn-vault
+          path: nspawn-vault
+
+      - name: Diff vendored files against the canonical source
+        id: diff
+        run: |
+          set +e
+          mismatch=0
+          report=""
+          # Pairs: this repo's vendored path -> nspawn-vault's canonical path.
+          # Keep in sync with both READMEs' file lists if this set changes.
+          pairs="
+          src/pull-backup/dispatch.sh:nspawn-vault/source-host/dispatch.sh
+          src/pull-backup/pre-snapshot.sh:nspawn-vault/source-host/pre-snapshot.sh
+          src/pull-backup/snapshot-db.sh:nspawn-vault/source-host/snapshot-db.sh
+          src/pull-backup/restore-after-backup.sh:nspawn-vault/source-host/restore-after-backup.sh
+          src/pull-backup/list-capabilities.sh:nspawn-vault/source-host/list-capabilities.sh
+          src/pull-backup/example.hook:nspawn-vault/source-host/example.hook
+          src/pull-backup/example.cnf:nspawn-vault/source-host/example.cnf
+          "
+          for pair in $pairs; do
+            [ -z "$pair" ] && continue
+            ours="${pair%%:*}"
+            theirs="${pair##*:}"
+            if [ ! -f "$ours" ] || [ ! -f "$theirs" ]; then
+              echo "::error::missing file - $ours or $theirs doesn't exist"
+              report="$report\n### Missing file\n\`$ours\` or \`$theirs\` doesn't exist on one side.\n"
+              mismatch=1
+              continue
+            fi
+            d=$(diff -u "$theirs" "$ours")
+            if [ -n "$d" ]; then
+              echo "::error::$ours has drifted from $theirs"
+              report="$report\n### \`$ours\` differs from nspawn-vault's \`${theirs#nspawn-vault/}\`\n\`\`\`diff\n$d\n\`\`\`\n"
+              mismatch=1
+            fi
+          done
+          {
+            echo "mismatch=$mismatch"
+            echo "report<<SYNC_EOF"
+            echo -e "$report"
+            echo "SYNC_EOF"
+          } >> "$GITHUB_OUTPUT"
+          exit "$mismatch"
+
+      - name: File/update a tracking issue on scheduled drift
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ steps.diff.outputs.report }}
+        run: |
+          title="pull-backup scripts have drifted from nspawn-vault"
+          existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          body=$(printf 'The scheduled sync check found that one or more `src/pull-backup/*` files no longer match nspawn-vault'"'"'s `source-host/*` (the canonical source). This has caused real backup failures before it was noticed, twice already - see `PULL-BACKUP-SCRIPT-SYNC.md` and `PULL-BACKUP-NSENTER-FALLBACK.md`.\n\n%s\n\nRun: %s\n' "$REPORT" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body" --label "bug"
+          fi

@@ -31,21 +31,40 @@ rm -rf %{buildroot}%{_datadir}/cockpit/nspawn/pull-backup
 # not any container has pull-backup enabled yet. BackupDialog.jsx also
 # writes these files itself when a container's pull-backup toggle is
 # saved, kept as a fallback and to cover any host lacking these RPM files.
-install -d %{buildroot}/usr/local/lib/nspawn-pull
+#
+# /usr/libexec, not /usr/local/lib (github.com/realmcuser/cockpit-nspawn
+# issue #2, reported by a real user - /usr/local/lib is for software the
+# package manager doesn't own, which these scripts aren't; matches
+# nspawn-vault's own engine convention, /usr/libexec/nspawn-vault/).
+install -d %{buildroot}/usr/libexec/nspawn-pull
 install -m755 pull-backup/dispatch.sh pull-backup/pre-snapshot.sh \
     pull-backup/snapshot-db.sh pull-backup/restore-after-backup.sh \
     pull-backup/list-capabilities.sh \
-    %{buildroot}/usr/local/lib/nspawn-pull/
+    %{buildroot}/usr/libexec/nspawn-pull/
+
+# Compat shim for already-configured source hosts: dispatch.sh's old path
+# is baked into each one's /root/.ssh/authorized_keys forced-command line
+# (restrict,command="/usr/local/lib/nspawn-pull/dispatch.sh" <vault-key>) -
+# a plain move would silently break SSH access for every existing
+# pull-backup customer on their next `dnf update`, and rewriting
+# authorized_keys automatically from a package scriptlet is too invasive
+# to do safely/generically. A symlink keeps those working indefinitely;
+# new installs/configs use the real new path directly (BackupDialog.jsx's
+# PULL_DIR) and never see this one.
+install -d %{buildroot}/usr/local/lib/nspawn-pull
+ln -s /usr/libexec/nspawn-pull/dispatch.sh %{buildroot}/usr/local/lib/nspawn-pull/dispatch.sh
 
 %files
 %dir %{_datadir}/cockpit/nspawn
 %{_datadir}/cockpit/nspawn/*
+%dir /usr/libexec/nspawn-pull
+/usr/libexec/nspawn-pull/dispatch.sh
+/usr/libexec/nspawn-pull/pre-snapshot.sh
+/usr/libexec/nspawn-pull/snapshot-db.sh
+/usr/libexec/nspawn-pull/restore-after-backup.sh
+/usr/libexec/nspawn-pull/list-capabilities.sh
 %dir /usr/local/lib/nspawn-pull
 /usr/local/lib/nspawn-pull/dispatch.sh
-/usr/local/lib/nspawn-pull/pre-snapshot.sh
-/usr/local/lib/nspawn-pull/snapshot-db.sh
-/usr/local/lib/nspawn-pull/restore-after-backup.sh
-/usr/local/lib/nspawn-pull/list-capabilities.sh
 
 %post
 # rrsync ships only as a doc file in the rsync package on most distros -

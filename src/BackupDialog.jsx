@@ -36,7 +36,11 @@ const SYSTEMD_DIR = '/etc/systemd/system';
 // Opposite end of the same trust boundary as nspawn-vault's dispatch.sh
 // (NAME_RE) and vault_config.py's _CONTAINER_NAME_RE — see src/pull-backup/README.md.
 const CONTAINER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const PULL_DIR = '/usr/local/lib/nspawn-pull';
+// /usr/libexec, not /usr/local/lib (github.com/realmcuser/cockpit-nspawn
+// issue #2) - see cockpit-nspawn.spec's matching comment for why the old
+// path still has to work too (a compat symlink, not rewritten here).
+const PULL_DIR = '/usr/libexec/nspawn-pull';
+const PULL_DIR_LEGACY = '/usr/local/lib/nspawn-pull';
 const PULL_CREDS_DIR = '/etc/cockpit-nspawn/pull';
 const PULL_AUTHORIZED_KEYS = '/root/.ssh/authorized_keys';
 const PULL_KEY_MARKER = `restrict,command="${PULL_DIR}/dispatch.sh"`;
@@ -600,6 +604,17 @@ export function BackupDialog({ machineName, onClose, onAddNotification }) {
                 `${PULL_DIR}/dispatch.sh`, `${PULL_DIR}/pre-snapshot.sh`,
                 `${PULL_DIR}/snapshot-db.sh`, `${PULL_DIR}/restore-after-backup.sh`,
                 `${PULL_DIR}/list-capabilities.sh`],
+            { superuser: 'require' }
+        );
+
+        // Compat symlink at the pre-issue-#2 path, mirroring
+        // cockpit-nspawn.spec's %install - an already-configured host's
+        // authorized_keys forced-command line may still point at the old
+        // path and must keep working. -f replaces whatever was there
+        // (an older install's real dispatch.sh, or a stale symlink).
+        await cockpit.spawn(['mkdir', '-p', PULL_DIR_LEGACY], { superuser: 'require' });
+        await cockpit.spawn(
+            ['ln', '-sf', `${PULL_DIR}/dispatch.sh`, `${PULL_DIR_LEGACY}/dispatch.sh`],
             { superuser: 'require' }
         );
 

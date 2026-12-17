@@ -19,8 +19,13 @@ a tracking issue). Treat its failure as a real bug, not a flaky check.
 
 `BackupDialog.jsx` imports the five `.sh` files as raw text (see the
 `.sh: 'text'` loader in `build.js`) and writes them verbatim to
-`/usr/local/lib/nspawn-pull/` on the source host when pull-backup mode is
+`/usr/libexec/nspawn-pull/` on the source host when pull-backup mode is
 enabled for a container — it does not reimplement any of their logic in JS.
+(Moved from `/usr/local/lib/nspawn-pull/` 2026-12-17, github.com/realmcuser/
+cockpit-nspawn issue #2 - that path is now a compat symlink to `dispatch.sh`
+only, kept indefinitely since it may still be wired into an older
+installation's `authorized_keys`; see `cockpit-nspawn.spec` and
+`dispatch.sh`'s own header comment.)
 
 **If `nspawn-vault/source-host/*.sh` changes, re-sync here by hand:**
 

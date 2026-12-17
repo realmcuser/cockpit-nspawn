@@ -1,9 +1,18 @@
 #!/bin/bash
 # dispatch.sh - forced SSH command for a nspawn-pull *source* host (not the
-# vault). Installed at /usr/local/lib/nspawn-pull/dispatch.sh and wired up
+# vault). Installed at /usr/libexec/nspawn-pull/dispatch.sh and wired up
 # via a line in this host's /root/.ssh/authorized_keys:
 #
-#   restrict,command="/usr/local/lib/nspawn-pull/dispatch.sh" <vault-pubkey>
+#   restrict,command="/usr/libexec/nspawn-pull/dispatch.sh" <vault-pubkey>
+#
+# A host configured before 2026-12-17 may still have an authorized_keys
+# line pointing at the old /usr/local/lib/nspawn-pull/dispatch.sh (moved
+# per github.com/realmcuser/cockpit-nspawn issue #2 - /usr/local/lib is
+# for software the package manager doesn't own) - that path is kept as a
+# symlink to this file indefinitely rather than rewriting anyone's
+# authorized_keys automatically, so it keeps working either way. BIN_DIR
+# below is always the real, new location regardless of which path this
+# script was reached through.
 #
 # `restrict` + `command=` means sshd only ever runs *this script* for that
 # key, regardless of what the client actually asked for - the requested
@@ -20,7 +29,7 @@
 
 set -euo pipefail
 
-BIN_DIR="/usr/local/lib/nspawn-pull"
+BIN_DIR="/usr/libexec/nspawn-pull"
 CONTAINERS_ROOT="/var/lib/machines"
 
 # Mirrors nspawn-vault-web's _CONTAINER_NAME_RE (web/backend/vault_config.py)

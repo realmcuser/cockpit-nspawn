@@ -10,6 +10,7 @@ import {
     ToolbarItem,
 } from "@patternfly/react-core";
 import { CreateMachineDialog } from "./CreateMachineDialog.jsx";
+import { ImportMachineDialog } from "./ImportMachineDialog.jsx";
 import {
     Table,
     Thead,
@@ -66,6 +67,7 @@ export function Machines({ machines, images, enabledMachines, backupStatuses, re
     const [filter, setFilter] = useState("");
     const [expandedRows, setExpandedRows] = useState(new Set());
     const [showCreate, setShowCreate] = useState(false);
+    const [showImport, setShowImport] = useState(false);
 
     const allMachines = mergeData(machines, images);
     const filtered = allMachines.filter(m =>
@@ -91,6 +93,13 @@ export function Machines({ machines, images, enabledMachines, backupStatuses, re
                     onAddNotification={onAddNotification}
                 />
             )}
+            {showImport && (
+                <ImportMachineDialog
+                    onClose={() => setShowImport(false)}
+                    onRefresh={onRefresh}
+                    onAddNotification={onAddNotification}
+                />
+            )}
             <Toolbar>
                 <ToolbarContent>
                     <ToolbarItem>
@@ -104,6 +113,11 @@ export function Machines({ machines, images, enabledMachines, backupStatuses, re
                     <ToolbarItem>
                         <Button variant="primary" onClick={() => setShowCreate(true)}>
                             {_("Create container")}
+                        </Button>
+                    </ToolbarItem>
+                    <ToolbarItem>
+                        <Button variant="secondary" onClick={() => setShowImport(true)}>
+                            {_("Import container")}
                         </Button>
                     </ToolbarItem>
                     <ToolbarItem align={{ default: "alignRight" }}>

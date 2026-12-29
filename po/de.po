@@ -1086,6 +1086,14 @@ msgstr "Führt mysqldump --single-transaction im laufenden Container aus. Der Du
 msgid "Import container"
 msgstr "Container importieren"
 
+#: src/ImportMachineDialog.jsx:122
+msgid "Browse…"
+msgstr "Durchsuchen…"
+
+#: src/ImportMachineDialog.jsx:125
+msgid "No file selected."
+msgstr "Keine Datei ausgewählt."
+
 #: src/ImportMachineDialog.jsx:94
 msgid "Container archive"
 msgstr "Container-Archiv"

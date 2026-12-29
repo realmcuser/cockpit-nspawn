@@ -1086,6 +1086,14 @@ msgstr "Kører mysqldump --single-transaction inde i den kørende container. Dum
 msgid "Import container"
 msgstr "Importer container"
 
+#: src/ImportMachineDialog.jsx:122
+msgid "Browse…"
+msgstr "Gennemse…"
+
+#: src/ImportMachineDialog.jsx:125
+msgid "No file selected."
+msgstr "Ingen fil valgt."
+
 #: src/ImportMachineDialog.jsx:94
 msgid "Container archive"
 msgstr "Containerarkiv"

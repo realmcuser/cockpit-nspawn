@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
     Alert,
     Button,
@@ -46,6 +46,7 @@ async function streamUpload(file, serverPath, onProgress) {
 }
 
 export function ImportMachineDialog({ onClose, onRefresh, onAddNotification }) {
+    const fileInputRef = useRef(null);
     const [file, setFile] = useState(null);
     const [name, setName] = useState('');
     const [phase, setPhase] = useState('idle');   // idle | uploading | importing | done | error
@@ -92,12 +93,18 @@ export function ImportMachineDialog({ onClose, onRefresh, onAddNotification }) {
                     {phase !== 'done' && (
                         <>
                             <FormGroup label={_("Container archive")} fieldId="import-file" isRequired>
+                                {/* The native <input type="file"> renders its button
+                                    label and "No file selected" text in the browser's
+                                    own UI language, not the page's — invisible to our
+                                    _() translations. Keep it hidden and drive it from
+                                    a normal, translatable button + label instead. */}
                                 <input
+                                    ref={fileInputRef}
                                     id="import-file"
                                     type="file"
                                     accept=".tar,.tar.gz,.tgz,.tar.xz,.txz,.tar.bz2,.tbz2,.tar.zst,.tzst"
                                     disabled={running}
-                                    style={{ display: 'block', padding: '0.25rem 0' }}
+                                    style={{ display: 'none' }}
                                     onChange={(e) => {
                                         const f = e.target.files[0];
                                         if (!f) return;
@@ -106,6 +113,18 @@ export function ImportMachineDialog({ onClose, onRefresh, onAddNotification }) {
                                             setName(f.name.replace(/\.(tar\.(gz|xz|bz2|zst)|tgz|txz|tbz2|tzst|tar)$/, ''));
                                     }}
                                 />
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                    <Button
+                                        variant="control"
+                                        isDisabled={running}
+                                        onClick={() => fileInputRef.current?.click()}
+                                    >
+                                        {_("Browse…")}
+                                    </Button>
+                                    <span style={{ color: file ? undefined : '#6a6e73' }}>
+                                        {file ? file.name : _("No file selected.")}
+                                    </span>
+                                </div>
                                 <FormHelperText>
                                     <HelperText><HelperTextItem>
                                         {_("Select a container archive (.tar, .tar.gz, .tar.xz, .tar.bz2, or .tar.zst) exported from machinectl or cockpit-nspawn.")}

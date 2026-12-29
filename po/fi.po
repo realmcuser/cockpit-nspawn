@@ -1086,6 +1086,14 @@ msgstr "Suorittaa mysqldump --single-transaction käynnissä olevassa säiliöss
 msgid "Import container"
 msgstr "Tuo kontti"
 
+#: src/ImportMachineDialog.jsx:122
+msgid "Browse…"
+msgstr "Selaa…"
+
+#: src/ImportMachineDialog.jsx:125
+msgid "No file selected."
+msgstr "Tiedostoa ei ole valittu."
+
 #: src/ImportMachineDialog.jsx:94
 msgid "Container archive"
 msgstr "Säiliöarkisto"

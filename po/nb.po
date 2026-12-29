@@ -60,6 +60,10 @@ msgstr "Filtrer containere..."
 msgid "Create container"
 msgstr "Opprett container"
 
+#: src/CreateMachineDialog.jsx
+msgid "Create"
+msgstr "Opprett"
+
 #: src/machines.jsx:105
 msgid "Refresh"
 msgstr "Oppdater"
@@ -1078,45 +1082,54 @@ msgstr "MariaDB root-passord"
 msgid "Uses mysqldump --single-transaction inside the running container. The dump travels with each snapshot and is restored automatically on restore."
 msgstr "Kjører mysqldump --single-transaction inne i den kjørende containeren. Dump-filen følger med hvert øyeblikksbilde og gjenopprettes automatisk ved gjenoppretting."
 
-#: src/CreateMachineDialog.jsx
-msgid "Upload from file"
-msgstr "Last opp fra fil"
+#: src/ImportMachineDialog.jsx:89
+msgid "Import container"
+msgstr "Importer container"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:94
 msgid "Container archive"
 msgstr "Containerarkiv"
 
-#: src/CreateMachineDialog.jsx
-msgid "Select a .tar.gz container archive exported from machinectl or cockpit-nspawn."
-msgstr "Velg et .tar.gz-containerarkiv eksportert fra machinectl eller cockpit-nspawn."
+#: src/ImportMachineDialog.jsx:111
+msgid "Select a container archive (.tar, .tar.gz, .tar.xz, .tar.bz2, or .tar.zst) exported from machinectl or cockpit-nspawn."
+msgstr "Velg et containerarkiv (.tar, .tar.gz, .tar.xz, .tar.bz2 eller .tar.zst) eksportert fra machinectl eller cockpit-nspawn."
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:129
 msgid "Uploading… $0 of $1"
 msgstr "Laster opp… $0 av $1"
 
-#: src/CreateMachineDialog.jsx
-msgid "Uploading file to server…"
-msgstr "Laster opp fil til serveren…"
-
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:138
 msgid "Importing container…"
 msgstr "Importerer container…"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:78
 msgid "Container $0 imported"
 msgstr "Container $0 importert"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:144
 msgid "$0 has been imported."
 msgstr "$0 er importert."
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:143
+msgid "Container imported!"
+msgstr "Container importert!"
+
+#: src/ImportMachineDialog.jsx:82
+msgid "Import failed"
+msgstr "Import mislyktes"
+
+#: src/ImportMachineDialog.jsx:169
 msgid "Uploading…"
 msgstr "Laster opp…"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:171
 msgid "Importing…"
 msgstr "Importerer…"
+
+#: src/ImportMachineDialog.jsx:172
+msgid "Import"
+msgstr "Importer"
+
 
 #: src/MachineActions.jsx
 msgid "Rename…"

@@ -1082,45 +1082,54 @@ msgstr "MariaDB-Root-Passwort"
 msgid "Uses mysqldump --single-transaction inside the running container. The dump travels with each snapshot and is restored automatically on restore."
 msgstr "Führt mysqldump --single-transaction im laufenden Container aus. Der Dump wird mit jedem Snapshot gespeichert und bei der Wiederherstellung automatisch eingespielt."
 
-#: src/CreateMachineDialog.jsx
-msgid "Upload from file"
-msgstr "Aus Datei hochladen"
+#: src/ImportMachineDialog.jsx:89
+msgid "Import container"
+msgstr "Container importieren"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:94
 msgid "Container archive"
 msgstr "Container-Archiv"
 
-#: src/CreateMachineDialog.jsx
-msgid "Select a .tar.gz container archive exported from machinectl or cockpit-nspawn."
-msgstr "Wählen Sie ein .tar.gz-Containerarchiv aus, das von machinectl oder cockpit-nspawn exportiert wurde."
+#: src/ImportMachineDialog.jsx:111
+msgid "Select a container archive (.tar, .tar.gz, .tar.xz, .tar.bz2, or .tar.zst) exported from machinectl or cockpit-nspawn."
+msgstr "Wählen Sie ein Containerarchiv (.tar, .tar.gz, .tar.xz, .tar.bz2 oder .tar.zst) aus, das von machinectl oder cockpit-nspawn exportiert wurde."
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:129
 msgid "Uploading… $0 of $1"
 msgstr "Hochladen… $0 von $1"
 
-#: src/CreateMachineDialog.jsx
-msgid "Uploading file to server…"
-msgstr "Datei wird auf den Server hochgeladen…"
-
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:138
 msgid "Importing container…"
 msgstr "Container wird importiert…"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:78
 msgid "Container $0 imported"
 msgstr "Container $0 importiert"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:144
 msgid "$0 has been imported."
 msgstr "$0 wurde importiert."
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:143
+msgid "Container imported!"
+msgstr "Container importiert!"
+
+#: src/ImportMachineDialog.jsx:82
+msgid "Import failed"
+msgstr "Import fehlgeschlagen"
+
+#: src/ImportMachineDialog.jsx:169
 msgid "Uploading…"
 msgstr "Hochladen…"
 
-#: src/CreateMachineDialog.jsx
+#: src/ImportMachineDialog.jsx:171
 msgid "Importing…"
 msgstr "Importieren…"
+
+#: src/ImportMachineDialog.jsx:172
+msgid "Import"
+msgstr "Importieren"
+
 
 #: src/MachineActions.jsx
 msgid "Rename…"

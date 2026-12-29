@@ -342,9 +342,6 @@ msgstr "Annuller eksport"
 msgid "Method"
 msgstr "Metode"
 
-#: src/CreateMachineDialog.jsx:357
-msgid "Bootstrap (DNF)"
-msgstr "Bootstrap (DNF)"
 
 #: src/CreateMachineDialog.jsx:362
 msgid "Pull from URL"
@@ -606,17 +603,11 @@ msgstr "Ressourcegrænser…"
 msgid "Memory limit"
 msgstr "Hukommelsesgrænse"
 
-#: src/CreateMachineDialog.jsx:711
-msgid "e.g. 2G, 512M — leave empty for unlimited"
-msgstr "f.eks. 2G, 512M — lad være tom for ubegrænset"
 
 #: src/CreateMachineDialog.jsx:718
 msgid "CPU quota"
 msgstr "CPU-kvote"
 
-#: src/CreateMachineDialog.jsx:719
-msgid "e.g. 100% = 1 core, 200% = 2 cores — leave empty for unlimited"
-msgstr "f.eks. 100% = 1 kerne, 200% = 2 kerner — lad være tom for ubegrænset"
 
 #: src/CreateMachineDialog.jsx:722
 #: src/EditResourcesDialog.jsx:84
@@ -707,21 +698,9 @@ msgstr "KDE Plasma kører headless ved hjælp af labwc (Wayland-kompositor) og w
 msgid "Keyboard layout"
 msgstr "Tastaturlayout"
 
-#: src/CreateMachineDialog.jsx
-msgid "Swedish (se)"
-msgstr "Svensk (se)"
 
-#: src/CreateMachineDialog.jsx
-msgid "English / US (us)"
-msgstr "Engelsk / US (us)"
 
-#: src/CreateMachineDialog.jsx
-msgid "Spanish (es)"
-msgstr "Spansk (es)"
 
-#: src/CreateMachineDialog.jsx
-msgid "German (de)"
-msgstr "Tysk (de)"
 
 #: src/BackupDialog.jsx
 msgid "Backup: $0"
@@ -763,9 +742,6 @@ msgstr "Forbindelsen mislykkedes"
 msgid "Connection successful"
 msgstr "Forbindelsen lykkedes"
 
-#: src/BackupDialog.jsx
-msgid "Daily schedule"
-msgstr "Daglig tidsplan"
 
 #: src/BackupDialog.jsx
 msgid "Disable backup"
@@ -823,9 +799,6 @@ msgstr "Opbevaring"
 msgid "Save and enable"
 msgstr "Gem og aktivér"
 
-#: src/BackupDialog.jsx
-msgid "Schedule must be in HH:MM format (e.g. 02:00)"
-msgstr "Tidsplan skal være i formatet TT:MM (f.eks. 02:00)"
 
 #: src/BackupDialog.jsx
 msgid "SSH host"
@@ -1410,13 +1383,7 @@ msgstr "Pre-snapshot-hook (valgfrit)"
 msgid "Run a command inside the container right before each pull"
 msgstr "Kør en kommando inde i containeren lige før hvert hent"
 
-#: src/BackupDialog.jsx
-msgid "e.g. ipa-backup or pg_dump -U postgres mydb > /var/tmp/mydb.sql"
-msgstr "f.eks. ipa-backup eller pg_dump -U postgres mydb > /var/tmp/mydb.sql"
 
-#: src/BackupDialog.jsx
-msgid "For services with their own backup tooling that mysqldump above doesn't cover (FreeIPA's ipa-backup, pg_dump, etc). Written to /etc/cockpit-nspawn/pull/<name>.hook (mode 600) and run inside the container via systemd-run just before the vault's pull."
-msgstr "Til tjenester med eget backup-værktøj, som mysqldump ovenfor ikke dækker (FreeIPA's ipa-backup, pg_dump osv.). Skrives til /etc/cockpit-nspawn/pull/<name>.hook (rettighed 600) og køres inde i containeren via systemd-run lige før hvælvets hentning."
 
 #: src/BackupDialog.jsx
 msgid "Pre-snapshot hook command is required"
@@ -1430,3 +1397,196 @@ msgstr "Seneste pre-snapshot-hook: $0"
 msgid "Last pre-snapshot hook failed: $0"
 msgstr "Seneste pre-snapshot-hook mislykkedes: $0"
 
+#: src/BackupDialog.jsx:1081
+msgid "e.g. ipa-backup or pg_dumpall -U postgres > /var/tmp/cockpit-nspawn-db.sql"
+msgstr "f.eks. ipa-backup eller pg_dumpall -U postgres > /var/tmp/cockpit-nspawn-db.sql"
+
+#: src/BackupDialog.jsx:1088
+msgid "For services with their own backup tooling that mysqldump above doesn't cover (FreeIPA's ipa-backup, pg_dumpall, etc). Written to /etc/cockpit-nspawn/pull/<name>.hook (mode 600) and run inside the container just before the vault's pull."
+msgstr "Til tjenester med eget backup-værktøj, som mysqldump ovenfor ikke dækker (FreeIPA's ipa-backup, pg_dumpall osv.). Skrives til /etc/cockpit-nspawn/pull/<name>.hook (rettighed 600) og køres inde i containeren lige før hvælvets hentning."
+
+#: src/BackupDialog.jsx:1091
+msgid "If your hook writes its output under /var/tmp (as the dump example above does), the file must be named exactly /var/tmp/cockpit-nspawn-db.sql — that's the only path there the pull preserves. Anything else under /var/tmp is silently excluded and never reaches the vault. Writing elsewhere (e.g. FreeIPA's own backup directory) has no such restriction."
+msgstr "Hvis dit hook skriver sin output under /var/tmp (som dump-eksemplet ovenfor gør), skal filen hedde netop /var/tmp/cockpit-nspawn-db.sql — det er den eneste sti der, som hentningen bevarer. Alt andet under /var/tmp udelukkes stiltiende og når aldrig hvælvet. At skrive andre steder (f.eks. FreeIPA's eget backup-katalog) har ingen sådan begrænsning."
+
+#: src/BackupsOverview.jsx:128
+msgid "Container"
+msgstr "Container"
+
+#: src/BackupsOverview.jsx:131
+msgid "Last backup"
+msgstr "Seneste backup"
+
+#: src/BackupsOverview.jsx:151
+msgid "Incremental"
+msgstr "Inkrementel"
+
+#: src/BackupsOverview.jsx:152
+msgid "Full"
+msgstr "Fuld"
+
+#: src/BackupsOverview.jsx:160
+msgid "OK"
+msgstr "OK"
+
+#: src/BackupsOverview.jsx:167
+msgid "Failed"
+msgstr "Mislykket"
+
+#: src/CreateMachineDialog.jsx:387
+msgid "Could not find a user logged in on seat0 with an active session and a Wayland socket. Graphical app mode requires a real, currently-active Wayland desktop session on this host to bind into."
+msgstr "Kunne ikke finde en bruger logget ind på seat0 med en aktiv session og en Wayland-socket. Grafisk app-tilstand kræver en rigtig, aktiv Wayland-skrivebordssession på denne vært at binde ind i."
+
+#: src/CreateMachineDialog.jsx:1641
+msgid "Bootstrap"
+msgstr "Bootstrap"
+
+#: src/CreateMachineDialog.jsx:1701
+msgid "Suite: bookworm (stable), trixie (testing), bullseye (oldstable)"
+msgstr "Suite: bookworm (stabil), trixie (test), bullseye (gammel stabil)"
+
+#: src/CreateMachineDialog.jsx:1716
+msgid "Beta / Development release"
+msgstr "Beta / Udviklingsudgivelse"
+
+#: src/CreateMachineDialog.jsx:1796
+msgid "Desktop environments not yet available for Debian"
+msgstr "Skrivebordsmiljøer er endnu ikke tilgængelige for Debian"
+
+#: src/CreateMachineDialog.jsx:1798
+msgid "Desktop environment bootstrap is currently only supported for AlmaLinux and Fedora."
+msgstr "Bootstrap af skrivebordsmiljø understøttes i øjeblikket kun for AlmaLinux og Fedora."
+
+#: src/CreateMachineDialog.jsx:1852
+msgid "Graphical app (Wayland passthrough)"
+msgstr "Grafisk app (Wayland-gennemføring)"
+
+#: src/CreateMachineDialog.jsx:1909
+msgid "Graphical app: no VNC/RDP needed"
+msgstr "Grafisk app: intet behov for VNC/RDP"
+
+#: src/CreateMachineDialog.jsx:1911
+msgid "The app's window is drawn directly on this host's own logged-in desktop session (Wayland) — not streamed over VNC/RDP. GPU acceleration or hardware virtualization (KVM), if the app needs them, are set up below under \"Device bindings\" (e.g. /dev/dri, /dev/kvm, /dev/vhost-vsock). Requires a real, currently-active desktop session on this host."
+msgstr "Appens vindue tegnes direkte på denne værts egen indloggede skrivebordssession (Wayland) — stream'es ikke over VNC/RDP. GPU-acceleration eller hardwarevirtualisering (KVM), hvis appen har brug for det, sættes op nedenfor under \"Enhedsbindinger\" (f.eks. /dev/dri, /dev/kvm, /dev/vhost-vsock). Kræver en rigtig, i øjeblikket aktiv skrivebordssession på denne vært."
+
+#: src/CreateMachineDialog.jsx:1913
+msgid "App name"
+msgstr "Appnavn"
+
+#: src/CreateMachineDialog.jsx:1920
+msgid "Install commands"
+msgstr "Installationskommandoer"
+
+#: src/CreateMachineDialog.jsx:1922
+msgid "Shell commands run as root inside the container, once, right after it first boots — whatever installs the app (e.g. adding an apt/dnf repository and installing a package). Leave empty if the base image already has the app."
+msgstr "Shell-kommandoer, der køres som root inde i containeren, én gang, lige efter den første opstart — alt der installerer appen (f.eks. tilføjelse af et apt/dnf-repository og installation af en pakke). Lad stå tomt, hvis basisbilledet allerede har appen."
+
+#: src/CreateMachineDialog.jsx:1923
+msgid "Help"
+msgstr "Hjælp"
+
+#: src/CreateMachineDialog.jsx:1932
+msgid "Launch command"
+msgstr "Startkommando"
+
+#: src/CreateMachineDialog.jsx:1939
+msgid "URL scheme (optional)"
+msgstr "URL-skema (valgfrit)"
+
+#: src/CreateMachineDialog.jsx:1941
+msgid "Only needed if the app has its own sign-in callback or deep-link URLs (e.g. myapp://...). Sets up a two-way bridge so the container can open links in this host's browser, and so the host can hand matching URLs back to the app. Leave empty to skip."
+msgstr "Kun nødvendigt, hvis appen har sit eget login-callback eller deep-link-URL'er (f.eks. myapp://...). Opsætter en tovejsbro, så containeren kan åbne links i denne værts browser, og så værten kan give matchende URL'er tilbage til appen. Lad stå tomt for at springe over."
+
+#: src/CreateMachineDialog.jsx:1948
+msgid "e.g. \"myapp\" — leave empty to skip"
+msgstr "f.eks. \"myapp\" — lad stå tomt for at springe over"
+
+#: src/CreateMachineDialog.jsx:2031
+msgid "No GPU device found on this host"
+msgstr "Ingen GPU-enhed fundet på denne vært"
+
+#: src/CreateMachineDialog.jsx:2033
+msgid "The app will still run — rendering falls back to software (CPU) instead of hardware acceleration, which can be noticeably slower for graphics-heavy apps. Verified working this way elsewhere; just not accelerated."
+msgstr "Appen kører stadig — rendering falder tilbage til software (CPU) i stedet for hardwareacceleration, hvilket kan være mærkbart langsommere for grafiktunge apps. Bekræftet til at fungere sådan andre steder; bare ikke accelereret."
+
+#: src/CreateMachineDialog.jsx:2057
+msgid "URL"
+msgstr "URL"
+
+#: src/CreateMachineDialog.jsx:2065
+msgid "Format"
+msgstr "Format"
+
+#: src/InstallCockpitDialog.jsx:87
+msgid "Starting…"
+msgstr "Starter…"
+
+#: src/MachineActions.jsx:182
+msgid "Disable autostart"
+msgstr "Deaktiver autostart"
+
+#: src/MachineActions.jsx:182
+msgid "Enable autostart"
+msgstr "Aktiver autostart"
+
+#: src/MachineActions.jsx:200
+msgid "Backup…"
+msgstr "Sikkerhedskopi…"
+
+#: src/MachineActions.jsx:206
+msgid "Restore…"
+msgstr "Gendan…"
+
+#: src/MachineVncInfo.jsx:41
+msgid "Display: $0"
+msgstr "Display: $0"
+
+#: src/MachineVncInfo.jsx:54
+msgid "VNC is unencrypted"
+msgstr "VNC er ukrypteret"
+
+#: src/MachineVncInfo.jsx:56
+msgid "VNC does not encrypt the connection. Use only on trusted networks or via SSH tunnel."
+msgstr "VNC krypterer ikke forbindelsen. Brug kun på betroede netværk eller via SSH-tunnel."
+
+#: src/MachineVncInfo.jsx:71
+msgid "Download $0.vnc"
+msgstr "Download $0.vnc"
+
+#: src/MachineVncInfo.jsx:78
+msgid "Open the .vnc file with Remmina, TigerVNC Viewer, or another VNC client."
+msgstr "Åbn .vnc-filen med Remmina, TigerVNC Viewer eller en anden VNC-klient."
+
+#: src/MachineVncInfo.jsx:82
+msgid "Manual VNC setup (if not using bootstrap)"
+msgstr "Manuel VNC-opsætning (hvis bootstrap ikke bruges)"
+
+#: src/RestoreDialog.jsx:95
+msgid "Failed to list backups"
+msgstr "Kunne ikke liste backups"
+
+#: src/app.jsx:231
+msgid "Autostart enabled for $0"
+msgstr "Autostart aktiveret for $0"
+
+#: src/app.jsx:232
+msgid "Autostart disabled for $0"
+msgstr "Autostart deaktiveret for $0"
+
+#: src/app.jsx:243
+msgid "Failed to enable autostart for $0"
+msgstr "Kunne ikke aktivere autostart for $0"
+
+#: src/app.jsx:244
+msgid "Failed to disable autostart for $0"
+msgstr "Kunne ikke deaktivere autostart for $0"
+
+#: src/machines.jsx:171
+msgid "autostart"
+msgstr "autostart"
+
+#: src/MachineLogs.jsx:172
+msgid "$0 line"
+msgid_plural "$0 lines"
+msgstr[0] "$0 linje"
+msgstr[1] "$0 linjer"
